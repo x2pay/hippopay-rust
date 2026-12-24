@@ -2,7 +2,7 @@
 //! API documentation and its Postman collection.
 
 use hippopay::chrono::NaiveDate;
-use hippopay::{Bank, Client, Error, ErrorCode, UsageRequest};
+use hippopay::{Bank, Client, Error, ErrorCode, UsageRequest, VerifyRequest};
 use serde_json::{Value, json};
 use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -10,39 +10,42 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 const KEY: &str = "test_api_key";
 const QR: &str = "0002010102115302TH5416Bank_Slip_QR_Data6204ABCD62070503***631041F4";
 
+/// The API's published Postman collection, a copy of
+/// <https://docs.slip.hippopay.io/postman_collection.json>.
+fn postman() -> Value {
+    serde_json::from_str(include_str!("fixtures/postman_collection.json")).unwrap()
+}
+
+/// Every example response of the collection: `(name, http status, body)`.
+fn postman_examples() -> Vec<(String, u16, Value)> {
+    let collection = postman();
+    collection["item"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["response"].as_array())
+        .flatten()
+        .map(|r| {
+            (
+                r["name"].as_str().unwrap().to_owned(),
+                r["code"].as_u64().unwrap() as u16,
+                serde_json::from_str(r["body"].as_str().unwrap()).unwrap(),
+            )
+        })
+        .collect()
+}
+
+/// The body of the one example whose name contains `name`.
+fn example(name: &str) -> Value {
+    let mut found = postman_examples();
+    found.retain(|(n, _, _)| n.contains(name));
+    assert_eq!(found.len(), 1, "{name}");
+    found.remove(0).2
+}
+
+/// The full-featured example: an older slip, sent again.
 fn verify_success() -> Value {
-    json!({
-      "status": "success",
-      "data": {
-        "amount": 100.38,
-        "dateTime": "2025-10-05T22:09:59+07:00",
-        "timestamp": 1759676999,
-        "transactionId": "015278220959BPP13419",
-        "senderBankAccountNumber": "xxxxx1234x",
-        "senderName": "นาย สมชาย ใจดี",
-        "senderNameEN": "MR. Somchai Jaidee",
-        "senderBank": "KBANK",
-        "senderBankCode": "004",
-        "receiverBankAccountNumber": "xxxxxxxxx5678",
-        "receiverName": "บริษัท ร้านค้าตัวอย่าง จำกัด",
-        "receiverNameEN": "SAMPLE STORE COMPANY LTD",
-        "receiverBank": "KTB",
-        "receiverBankCode": "006",
-        "receiverPromptpay": "xxxxxxxxx5678",
-        "receiverProxyType": "NATID",
-        "rawData": {
-          "amount": "100.38",
-          "transTime": "22:09:59",
-          "transDate": "20251005",
-          "transRef": "015278220959BPP13419",
-          "countryCode": "TH",
-          "sendingBank": "004",
-          "receivingBank": "006"
-        }
-      },
-      "message": "Bank slip QR code verified successfully",
-      "qrcode": "0041000600000101030040220015278220959BPP134195102TH9104B31B"
-    })
+    example("older slip")
 }
 
 async fn server_with(route: &str, status: u16, body: Value) -> (MockServer, Client) {
@@ -72,16 +75,18 @@ async fn verify_success_sends_documented_request() {
     let client = Client::new(server.uri(), KEY).unwrap();
     let res = client.verify(QR).await.unwrap();
 
-    assert_eq!(res.message, "Bank slip QR code verified successfully");
+    assert_eq!(res.message, "duplicated");
+    assert!(res.is_duplicated());
     assert_eq!(
         res.qrcode,
         "0041000600000101030040220015278220959BPP134195102TH9104B31B"
     );
     let d = &res.data;
-    assert_eq!(d.amount, 100.38);
-    assert_eq!(d.amount_satang(), 10038);
-    assert_eq!(d.timestamp, 1759676999);
-    assert_eq!(d.date_time().unwrap().timestamp(), d.timestamp);
+    assert_eq!(d.amount, Some(100.38));
+    assert_eq!(d.amount_satang(), Some(10038));
+    assert_eq!(d.timestamp, Some(1759676999));
+    assert_eq!(d.date_time, "2025-10-05T15:09:59Z");
+    assert_eq!(d.date_time().unwrap().timestamp(), 1759676999);
     assert_eq!(d.transaction_id, "015278220959BPP13419");
     assert_eq!(d.sender_name, "นาย สมชาย ใจดี");
     assert_eq!(d.sender_name_en, "MR. Somchai Jaidee");
@@ -94,6 +99,203 @@ async fn verify_success_sends_documented_request() {
     let raw = d.raw().unwrap();
     assert_eq!(raw.trans_ref.as_deref(), Some("015278220959BPP13419"));
     assert_eq!(raw.date(), NaiveDate::from_ymd_opt(2025, 10, 5));
+    assert_eq!(raw.paid_local_amount.as_deref(), Some("100.38"));
+    assert_eq!(raw.paid_local_currency.as_deref(), Some("764"));
+    assert!(raw.extra.is_empty(), "{:?}", raw.extra);
+    // On this older slip these two are empty strings instead of objects.
+    assert_eq!(raw.sender.unwrap().proxy, None);
+    assert_eq!(raw.receiver.unwrap().account, None);
+}
+
+#[tokio::test]
+async fn every_documented_response_is_understood() {
+    let examples = postman_examples();
+    assert_eq!(examples.len(), 25);
+    for (name, http, body) in examples {
+        let (_s, client) = server_with("/api/v1/verify", http, body.clone()).await;
+        let result = client.verify(QR).await;
+        if body["status"] == "success" {
+            let res = result.unwrap_or_else(|e| panic!("{name}: {e}"));
+            let (d, src) = (&res.data, &body["data"]);
+            assert_eq!(d.amount, src["amount"].as_f64(), "{name}");
+            let satang = (src["amount"].as_f64().unwrap() * 100.0).round() as i64;
+            assert_eq!(d.amount_satang(), Some(satang), "{name}");
+            assert_eq!(d.timestamp, src["timestamp"].as_i64(), "{name}");
+            assert_eq!(
+                Some(d.date_time().unwrap().timestamp()),
+                d.timestamp,
+                "{name}"
+            );
+            assert_eq!(res.is_duplicated(), name.contains("Duplicate"), "{name}");
+            assert_eq!(
+                d.receiver_bank().is_some(),
+                src.get("receiverBank").is_some(),
+                "{name}"
+            );
+            assert_eq!(d.raw_data, src["rawData"], "{name}");
+            let raw = d.raw().unwrap();
+            assert!(raw.extra.is_empty(), "{name}: {:?}", raw.extra);
+        } else {
+            let err = result.unwrap_err();
+            let api = err.as_api().unwrap_or_else(|| panic!("{name}: {err:?}"));
+            assert_eq!(api.http_status, http, "{name}");
+            assert_eq!(api.message, body["message"], "{name}");
+            assert_eq!(
+                api.code.map(ErrorCode::as_i64),
+                body["code"].as_i64(),
+                "{name}"
+            );
+            assert!(
+                !matches!(api.code, Some(ErrorCode::Unknown(_))),
+                "{name}: {:?}",
+                api.code
+            );
+            assert_eq!(err.is_retryable(), matches!(http, 429 | 503), "{name}");
+            assert_eq!(api.is_verification_failure(), http == 200, "{name}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn every_documented_request_can_be_sent() {
+    let collection = postman();
+    let items = collection["item"].as_array().unwrap();
+    assert_eq!(items.len(), 4);
+    for item in items {
+        let url = item["request"]["url"]["raw"]
+            .as_str()
+            .or(item["request"]["url"].as_str())
+            .unwrap();
+        let route = url.strip_prefix("{{baseUrl}}").unwrap();
+        let body: Value =
+            serde_json::from_str(item["request"]["body"]["raw"].as_str().unwrap()).unwrap();
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(route))
+            .and(header("x-api-key", KEY))
+            .and(body_json(body.clone()))
+            .respond_with(ResponseTemplate::new(500))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let client = Client::new(server.uri(), KEY).unwrap();
+        // Only the request matters here; the mock checks it when dropped.
+        if route.ends_with("/usage") {
+            let req: UsageRequest = serde_json::from_value(body).unwrap();
+            client.usage(&req).await.unwrap_err();
+        } else {
+            let req: VerifyRequest = serde_json::from_value(body).unwrap();
+            client.verify_request(&req).await.unwrap_err();
+        }
+    }
+}
+
+#[tokio::test]
+async fn verify_picture_requests() {
+    let server = MockServer::start().await;
+    for body in [
+        json!({ "image": "/9j/4A==" }),
+        json!({ "imageUrl": "https://cdn.example.com/slips/abc123.jpg" }),
+    ] {
+        Mock::given(method("POST"))
+            .and(path("/api/v1/verify"))
+            .and(header("x-api-key", KEY))
+            .and(body_json(body))
+            .respond_with(ResponseTemplate::new(200).set_body_json(verify_success()))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let client = Client::new(server.uri(), KEY).unwrap();
+    client.verify_image([0xff, 0xd8, 0xff, 0xe0]).await.unwrap();
+    client
+        .verify_image_url("https://cdn.example.com/slips/abc123.jpg")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn retry_after_is_exposed() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(
+            ResponseTemplate::new(503)
+                .insert_header("Retry-After", "1")
+                .set_body_json(example("(1046)")),
+        )
+        .mount(&server)
+        .await;
+    let client = Client::new(server.uri(), KEY).unwrap();
+    let err = client.verify_image(b"x").await.unwrap_err();
+    assert_eq!(err.code(), Some(ErrorCode::ImageServiceBusy));
+    assert_eq!(
+        err.as_api().unwrap().retry_after,
+        Some(std::time::Duration::from_secs(1))
+    );
+}
+
+#[tokio::test]
+async fn request_body_too_large_is_http_413() {
+    let body = json!({ "status": "error", "code": 1041, "message": "request body is too large" });
+    let (_s, client) = server_with("/api/v1/verify", 413, body).await;
+    let err = client.verify_image(b"x").await.unwrap_err();
+    assert_eq!(err.code(), Some(ErrorCode::ImageTooLarge));
+    assert!(!err.is_retryable());
+}
+
+#[tokio::test]
+async fn older_slip_with_null_or_missing_fields() {
+    for missing in [false, true] {
+        let mut body = verify_success();
+        let data = body["data"].as_object_mut().unwrap();
+        for key in ["amount", "dateTime", "timestamp", "senderNameEN"] {
+            if missing {
+                data.remove(key);
+            } else {
+                data[key] = Value::Null;
+            }
+        }
+        let (_s, client) = server_with("/api/v1/verify", 200, body.clone()).await;
+        let d = client.verify(QR).await.unwrap().data;
+        assert_eq!(d.amount, None);
+        assert_eq!(d.timestamp, None);
+        assert_eq!(d.date_time, "");
+        assert!(d.date_time().is_err());
+        assert_eq!(d.sender_name_en, "");
+        // Still known from rawData.
+        assert_eq!(d.amount_satang(), Some(10038));
+
+        body["data"]["rawData"]["amount"] = Value::Null;
+        let (_s, client) = server_with("/api/v1/verify", 200, body).await;
+        let d = client.verify(QR).await.unwrap().data;
+        assert_eq!(d.amount_satang(), None);
+    }
+}
+
+#[tokio::test]
+async fn bill_payment_forms() {
+    let (_s, client) = server_with("/api/v1/verify", 200, example("(bill payment)")).await;
+    let d = client.verify(QR).await.unwrap().data;
+    assert_eq!(d.receiver_bank, None);
+    assert_eq!(d.receiver_bank_code, "");
+    assert_eq!(d.receiver_promptpay.as_deref(), Some("010555500000600"));
+    assert_eq!(d.receiver_proxy_type, None);
+    let raw = d.raw().unwrap();
+    assert_eq!(raw.ref1.as_deref(), Some("6601234567"));
+    assert_eq!(raw.ref2.as_deref(), Some("20251007"));
+    assert_eq!(raw.ref3, None);
+    let receiver = raw.receiver.unwrap();
+    assert_eq!(receiver.proxy, None);
+    assert_eq!(receiver.account.unwrap().kind(), Some("BILLERID"));
+
+    let (_s, client) =
+        server_with("/api/v1/verify", 200, example("(bill payment, other form)")).await;
+    let d = client.verify(QR).await.unwrap().data;
+    assert_eq!(d.receiver_bank(), Some(Bank::Kkp));
+    assert_eq!(d.receiver_promptpay, None);
+    assert_eq!(d.receiver_proxy_type.as_deref(), Some("BILLERID"));
+    let proxy = d.raw().unwrap().receiver.unwrap().proxy.unwrap();
+    assert_eq!(proxy.value(), Some("010555500001401"));
 }
 
 #[tokio::test]
@@ -165,7 +367,7 @@ async fn verify_service_error_on_http_200() {
 }
 
 #[tokio::test]
-async fn verify_rejects_empty_qrcode_without_request() {
+async fn verify_rejects_empty_input_without_request() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(ResponseTemplate::new(200))
@@ -174,6 +376,14 @@ async fn verify_rejects_empty_qrcode_without_request() {
         .await;
     let client = Client::new(server.uri(), KEY).unwrap();
     assert!(matches!(client.verify("  ").await, Err(Error::Config(_))));
+    assert!(matches!(
+        client.verify_image([]).await,
+        Err(Error::Config(_))
+    ));
+    assert!(matches!(
+        client.verify_image_url("").await,
+        Err(Error::Config(_))
+    ));
 }
 
 #[tokio::test]
@@ -417,7 +627,11 @@ async fn blocking_client_roundtrip() {
     tokio::task::spawn_blocking(move || {
         let client = hippopay::blocking::Client::new(uri, KEY).unwrap();
         let slip = client.verify(QR).unwrap();
-        assert_eq!(slip.data.amount_satang(), 10038);
+        assert_eq!(slip.data.amount_satang(), Some(10038));
+        client.verify_image(b"x").unwrap();
+        client
+            .verify_image_url("https://cdn.example.com/a.jpg")
+            .unwrap();
         let err = client.usage(&UsageRequest::new()).unwrap_err();
         assert_eq!(err.code(), Some(ErrorCode::RateLimited));
     })

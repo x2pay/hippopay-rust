@@ -1,28 +1,39 @@
-//! Verify a slip QR code.
+//! Verify a slip from its QR code, a picture file or a link to a picture.
 //!
 //! ```bash
 //! HIPPOPAY_BASE_URL=https://... HIPPOPAY_API_KEY=... cargo run --example verify -- '<qr payload>'
+//! HIPPOPAY_BASE_URL=https://... HIPPOPAY_API_KEY=... cargo run --example verify -- slip.jpg
+//! HIPPOPAY_BASE_URL=https://... HIPPOPAY_API_KEY=... cargo run --example verify -- https://cdn.example.com/slip.jpg
 //! ```
 
 use hippopay::{Client, Error};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let qrcode = std::env::args()
+    let slip = std::env::args()
         .nth(1)
-        .ok_or("usage: verify <qr payload>")?;
+        .ok_or("usage: verify <qr payload | picture file | https link>")?;
     let client = Client::from_env()?;
 
-    match client.verify(qrcode).await {
+    let result = if slip.starts_with("https://") {
+        client.verify_image_url(slip).await
+    } else if std::path::Path::new(&slip).is_file() {
+        client.verify_image(std::fs::read(&slip)?).await
+    } else {
+        client.verify(slip).await
+    };
+
+    match result {
         Ok(slip) => {
             let d = &slip.data;
-            println!("{}", slip.message);
+            if slip.is_duplicated() {
+                println!("already verified before (no credit used)");
+            }
             println!("transaction : {}", d.transaction_id);
-            println!(
-                "amount      : {:.2} THB ({} satang)",
-                d.amount,
-                d.amount_satang()
-            );
+            match d.amount_satang() {
+                Some(a) => println!("amount      : {}.{:02} THB", a / 100, a % 100),
+                None => println!("amount      : unknown"),
+            }
             println!("date/time   : {}", d.date_time);
             println!(
                 "sender      : {} / {} [{}]",
@@ -38,10 +49,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 d.receiver_bank()
                     .map_or("unknown bank".into(), |b| b.name_en().to_string()),
             );
-            if let Some(pp) = &d.receiver_promptpay {
+            if let Some(kind) = &d.receiver_proxy_type {
                 println!(
-                    "promptpay   : {pp} ({})",
-                    d.receiver_proxy_type.as_deref().unwrap_or("?")
+                    "paid to     : {kind} {}",
+                    d.receiver_promptpay.as_deref().unwrap_or_default()
                 );
             }
         }

@@ -1,5 +1,9 @@
 //! Request and response types for `/api/v1/verify` and `/api/v1/usage`.
 
+use std::fmt;
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use chrono::{DateTime, FixedOffset, NaiveDate, NaiveTime};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -20,18 +24,77 @@ fn non_empty_string<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D
 // /verify
 // ---------------------------------------------------------------------------
 
-/// Body of `POST /api/v1/verify`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct VerifyRequest {
-    /// The raw QR code payload read from the bank slip.
-    pub qrcode: String,
+/// Body of `POST /api/v1/verify`: the slip, in exactly one of three forms.
+///
+/// All three return the same response and follow the same credit rules.
+///
+/// ```
+/// use hippopay::VerifyRequest;
+///
+/// let req = VerifyRequest::image_url("https://cdn.example.com/slips/abc123.jpg");
+/// assert_eq!(
+///     serde_json::to_string(&req).unwrap(),
+///     r#"{"imageUrl":"https://cdn.example.com/slips/abc123.jpg"}"#
+/// );
+/// ```
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub enum VerifyRequest {
+    /// The raw QR code payload read from the bank slip, at most 512 characters.
+    Qrcode(String),
+    /// The slip picture as base64 (JPEG, PNG or WebP, up to 5 MB and
+    /// 50 megapixels). A `data:image/...;base64,` prefix is accepted.
+    Image(String),
+    /// An `https://` link to the slip picture, with the same limits as
+    /// [`Image`](Self::Image).
+    ///
+    /// The link must use the default port and a public domain name (not an IP
+    /// address), without a username or password. The server does not follow
+    /// redirects, sends no credentials and gives the download 5 seconds.
+    ImageUrl(String),
 }
 
 impl VerifyRequest {
-    /// Creates a request for the given QR payload.
+    /// Creates a request for the given QR payload. Same as [`qrcode`](Self::qrcode).
     pub fn new(qrcode: impl Into<String>) -> Self {
-        Self {
-            qrcode: qrcode.into(),
+        Self::qrcode(qrcode)
+    }
+
+    /// A request for a QR payload that was already read from the slip.
+    pub fn qrcode(qrcode: impl Into<String>) -> Self {
+        Self::Qrcode(qrcode.into())
+    }
+
+    /// A request for the bytes of a slip picture file (JPEG, PNG or WebP).
+    /// The bytes are base64-encoded here.
+    ///
+    /// Send the original picture, not a thumbnail: under about 250 px wide the
+    /// QR code may be too small to read.
+    pub fn image(bytes: impl AsRef<[u8]>) -> Self {
+        Self::Image(BASE64.encode(bytes))
+    }
+
+    /// A request for a slip picture that is already base64, with or without a
+    /// `data:image/...;base64,` prefix.
+    pub fn image_base64(base64: impl Into<String>) -> Self {
+        Self::Image(base64.into())
+    }
+
+    /// A request for an `https://` link to a slip picture. See
+    /// [`ImageUrl`](Self::ImageUrl) for the rules the link must follow.
+    pub fn image_url(url: impl Into<String>) -> Self {
+        Self::ImageUrl(url.into())
+    }
+}
+
+/// Shows only the length of a picture, which can be megabytes of base64.
+impl fmt::Debug for VerifyRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Qrcode(s) => f.debug_tuple("Qrcode").field(s).finish(),
+            Self::Image(s) => write!(f, "Image(<{} base64 bytes>)", s.len()),
+            Self::ImageUrl(s) => f.debug_tuple("ImageUrl").field(s).finish(),
         }
     }
 }
@@ -41,40 +104,71 @@ impl VerifyRequest {
 pub struct VerifyResponse {
     /// The parsed transaction.
     pub data: SlipData,
-    /// Human-readable result message, e.g. `"Bank slip QR code verified successfully"`.
+    /// `"duplicated"` when the slip was verified before (see
+    /// [`is_duplicated`](Self::is_duplicated)); otherwise a short note such as
+    /// `"OK"` or `"Slip found."`, which should not be matched on.
     #[serde(default, deserialize_with = "nullable_string")]
     pub message: String,
-    /// The QR code as returned by the API.
+    /// The QR text that was verified. For a picture, the text read from it.
     #[serde(default, deserialize_with = "nullable_string")]
     pub qrcode: String,
 }
 
+impl VerifyResponse {
+    /// `true` when this slip was already verified before (`message` is
+    /// `"duplicated"`). [`data`](Self::data) is then the result of the earlier
+    /// verification and no credit was used.
+    ///
+    /// The API reports a repeat as a success, so check this before crediting a
+    /// payment.
+    pub fn is_duplicated(&self) -> bool {
+        self.message == "duplicated"
+    }
+}
+
 /// Transaction details of a verified slip.
 ///
-/// Account names and numbers arrive already masked by the bank network.
+/// Names and account numbers come as the bank network returns them: usually
+/// partly masked, sometimes in full.
+///
+/// What the slip paid into:
+///
+/// | Slip type | `receiver_proxy_type` | `receiver_promptpay` | `receiver_bank_code` |
+/// | --- | --- | --- | --- |
+/// | Bank account | `None` | `None` | bank code |
+/// | PromptPay, e-wallet | `NATID`, `MSISDN`, `EWALLETID` | the ID, or `None` when the bank account came back | bank code |
+/// | Bill payment | `None` | 15-digit biller ID | empty |
+/// | Bill payment, other form | `BILLERID` | `None` | bank code or `000` |
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SlipData {
     /// Transaction amount in baht, e.g. `100.38`.
     ///
-    /// For exact comparisons use [`SlipData::amount_satang`].
-    pub amount: f64,
-    /// ISO 8601 date and time with timezone, e.g. `"2025-10-05T22:09:59+07:00"`.
-    /// See [`SlipData::date_time`].
+    /// `None` only in rare cases, for a slip first verified in April 2026 or
+    /// earlier and sent again. For exact comparisons use
+    /// [`SlipData::amount_satang`].
+    #[serde(default)]
+    pub amount: Option<f64>,
+    /// ISO 8601 date and time in UTC, e.g. `"2025-10-06T02:30:12Z"` (Thailand
+    /// is 7 hours ahead). Empty in the same rare cases as
+    /// [`amount`](Self::amount). See [`SlipData::date_time`].
     #[serde(default, deserialize_with = "nullable_string")]
     pub date_time: String,
-    /// Unix timestamp in seconds.
-    pub timestamp: i64,
+    /// The same moment as a Unix timestamp in seconds. `None` in the same rare
+    /// cases as [`amount`](Self::amount).
+    #[serde(default)]
+    pub timestamp: Option<i64>,
     /// Unique transaction identifier (bank transaction reference).
     pub transaction_id: String,
 
-    /// Masked sender account number, e.g. `"xxxxx1234x"`.
+    /// Sender account number, usually masked, e.g. `"xxxxx1234x"`. Can be empty.
     #[serde(default, deserialize_with = "nullable_string")]
     pub sender_bank_account_number: String,
-    /// Sender's name in Thai.
+    /// Sender's name, in Thai or English and often shortened. Can be empty.
     #[serde(default, deserialize_with = "nullable_string")]
     pub sender_name: String,
-    /// Sender's name in English.
+    /// Same text as [`sender_name`](Self::sender_name), except on older slips,
+    /// where it is usually the English name or missing (empty).
     #[serde(default, deserialize_with = "nullable_string", rename = "senderNameEN")]
     pub sender_name_en: String,
     /// Sender's bank short name, e.g. `"KBANK"`.
@@ -84,40 +178,50 @@ pub struct SlipData {
     #[serde(default, deserialize_with = "nullable_string")]
     pub sender_bank_code: String,
 
-    /// Masked receiver account number.
+    /// Where the money went: an account number, PromptPay number, e-wallet ID or
+    /// biller ID, usually masked. Can be empty.
     #[serde(default, deserialize_with = "nullable_string")]
     pub receiver_bank_account_number: String,
-    /// Receiver's name in Thai.
+    /// Receiver's name, in Thai or English. Often empty, which is not an error.
     #[serde(default, deserialize_with = "nullable_string")]
     pub receiver_name: String,
-    /// Receiver's name in English.
+    /// Same text as [`receiver_name`](Self::receiver_name), except on older
+    /// slips, where it is usually the English name or missing (empty).
     #[serde(
         default,
         deserialize_with = "nullable_string",
         rename = "receiverNameEN"
     )]
     pub receiver_name_en: String,
-    /// Receiver's bank short name, e.g. `"KTB"`. Can be `null`.
+    /// Receiver's bank short name, e.g. `"KTB"`. `None` when the code is empty,
+    /// `"000"` or unlisted.
     #[serde(default, deserialize_with = "non_empty_string")]
     pub receiver_bank: Option<String>,
     /// Receiver's bank code, e.g. `"006"`. Can be empty, `"000"` or an unlisted code.
     #[serde(default, deserialize_with = "nullable_string")]
     pub receiver_bank_code: String,
-    /// Receiver's PromptPay identifier (masked).
+    /// The PromptPay number, e-wallet ID or biller ID the money went to.
+    ///
+    /// `None` for a bank account transfer, and also for a PromptPay transfer
+    /// where the bank account came back instead: to detect PromptPay, check
+    /// [`receiver_proxy_type`](Self::receiver_proxy_type).
     #[serde(default, deserialize_with = "non_empty_string")]
     pub receiver_promptpay: Option<String>,
-    /// Receiver proxy type, e.g. `"NATID"` (national ID), `"MSISDN"` (phone).
+    /// `"NATID"` (national or tax ID), `"MSISDN"` (mobile number),
+    /// `"EWALLETID"` (e-wallet) or `"BILLERID"` (biller). `None` for a bank
+    /// account transfer and for one of the two bill payment forms.
     #[serde(default, deserialize_with = "non_empty_string")]
     pub receiver_proxy_type: Option<String>,
 
-    /// Unmodified response from the verification service. See [`SlipData::raw`]
-    /// for a typed view.
+    /// The slip details before they were mapped to the fields above. See
+    /// [`SlipData::raw`] for a typed view.
     #[serde(default)]
     pub raw_data: Value,
 }
 
 impl SlipData {
-    /// Parses [`date_time`](Self::date_time) as an RFC 3339 timestamp.
+    /// Parses [`date_time`](Self::date_time) as an RFC 3339 timestamp. Fails if
+    /// the API sent no date.
     pub fn date_time(&self) -> Result<DateTime<FixedOffset>, chrono::ParseError> {
         DateTime::parse_from_rfc3339(&self.date_time)
     }
@@ -125,13 +229,13 @@ impl SlipData {
     /// The amount in satang (1/100 baht) as an exact integer.
     ///
     /// Uses the decimal string in `rawData.amount` when present, falling back
-    /// to rounding [`amount`](Self::amount).
-    pub fn amount_satang(&self) -> i64 {
+    /// to rounding [`amount`](Self::amount). `None` if the API sent neither.
+    pub fn amount_satang(&self) -> Option<i64> {
         self.raw_data
             .get("amount")
             .and_then(Value::as_str)
             .and_then(parse_satang)
-            .unwrap_or_else(|| (self.amount * 100.0).round() as i64)
+            .or_else(|| self.amount.map(|a| (a * 100.0).round() as i64))
     }
 
     /// The sender's bank, resolved from the code first and then the name.
@@ -187,18 +291,21 @@ fn parse_satang(s: &str) -> Option<i64> {
     whole.checked_mul(100)?.checked_add(cents)
 }
 
-/// Typed view of `rawData`, the verbatim payload from the verification service.
+/// Typed view of `rawData`, the slip details in the bank's own formatting.
 ///
-/// Every field is optional because the API forwards this object unchanged and
-/// its shape is not guaranteed. Fields not listed here are kept in
-/// [`extra`](Self::extra).
+/// Every field is optional because older slips can lack some of them. Fields
+/// not listed here are kept in [`extra`](Self::extra).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RawData {
     /// Amount as a decimal string, e.g. `"100.38"`.
     pub amount: Option<String>,
-    /// Transaction date as `YYYYMMDD`.
+    /// Same text as [`amount`](Self::amount).
+    pub paid_local_amount: Option<String>,
+    /// Numeric currency code, `"764"` (THB).
+    pub paid_local_currency: Option<String>,
+    /// Transaction date as `YYYYMMDD`, Thailand time.
     pub trans_date: Option<String>,
-    /// Transaction time as `HH:mm:ss`.
+    /// Transaction time as `HH:mm:ss`, Thailand time.
     pub trans_time: Option<String>,
     /// Transaction reference.
     pub trans_ref: Option<String>,
@@ -206,8 +313,14 @@ pub struct RawData {
     pub country_code: Option<String>,
     /// Sending bank code.
     pub sending_bank: Option<String>,
-    /// Receiving bank code.
+    /// Receiving bank code. Can be empty (bill payment) or `"000"`.
     pub receiving_bank: Option<String>,
+    /// First bill payment reference. `None` when missing or empty.
+    pub ref1: Option<String>,
+    /// Second bill payment reference. `None` when missing or empty.
+    pub ref2: Option<String>,
+    /// Third bill payment reference. `None` when missing or empty.
+    pub ref3: Option<String>,
     /// Sender details.
     pub sender: Option<RawParty>,
     /// Receiver details.
@@ -223,12 +336,17 @@ impl RawData {
         let mut extra = obj.clone();
         let mut take_str = |k: &str| extra.remove(k).and_then(|v| value_to_string(&v));
         let amount = take_str("amount");
+        let paid_local_amount = take_str("paidLocalAmount");
+        let paid_local_currency = take_str("paidLocalCurrency");
         let trans_date = take_str("transDate");
         let trans_time = take_str("transTime");
         let trans_ref = take_str("transRef");
         let country_code = take_str("countryCode");
         let sending_bank = take_str("sendingBank");
         let receiving_bank = take_str("receivingBank");
+        let ref1 = take_str("ref1").filter(|s| !s.is_empty());
+        let ref2 = take_str("ref2").filter(|s| !s.is_empty());
+        let ref3 = take_str("ref3").filter(|s| !s.is_empty());
         let sender = extra
             .remove("sender")
             .as_ref()
@@ -239,12 +357,17 @@ impl RawData {
             .and_then(RawParty::from_value);
         Some(Self {
             amount,
+            paid_local_amount,
+            paid_local_currency,
             trans_date,
             trans_time,
             trans_ref,
             country_code,
             sending_bank,
             receiving_bank,
+            ref1,
+            ref2,
+            ref3,
             sender,
             receiver,
             extra,
@@ -308,15 +431,16 @@ impl RawParty {
 
 /// An account or proxy reference inside [`RawParty`].
 ///
-/// The service sends either `{"type": "...", "value": "..."}` or a plain
-/// string; empty strings and `null` become `None` on the parent.
+/// The API sends `{"type": "...", "value": "..."}`, or a plain string on some
+/// older slips. `null`, an empty string and an object whose `type` and `value`
+/// are both empty become `None` on the parent.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RawAccount {
     /// `{"type": ..., "value": ...}`.
     Typed {
-        /// Type, e.g. `"NATID"`, `"MSISDN"`, `"BANKAC"`.
+        /// `"BANKAC"`, `"NATID"`, `"MSISDN"`, `"EWALLETID"` or `"BILLERID"`.
         kind: String,
-        /// Value (usually masked).
+        /// Account number or ID, usually masked. Can be empty.
         value: String,
     },
     /// A plain string.
@@ -335,6 +459,7 @@ impl RawAccount {
                 let kind = o.get("type").and_then(value_to_string);
                 let val = o.get("value").and_then(value_to_string);
                 match (kind, val) {
+                    (Some(kind), Some(value)) if kind.is_empty() && value.is_empty() => None,
                     (Some(kind), Some(value)) => Some(Self::Typed { kind, value }),
                     _ => Some(Self::Other(value.clone())),
                 }
@@ -553,6 +678,43 @@ mod tests {
     }
 
     #[test]
+    fn verify_request_json() {
+        for (req, json) in [
+            (VerifyRequest::new("0041"), r#"{"qrcode":"0041"}"#),
+            (
+                VerifyRequest::image([0xff, 0xd8, 0xff]),
+                r#"{"image":"/9j/"}"#,
+            ),
+            (
+                VerifyRequest::image_base64("data:image/png;base64,iVBO"),
+                r#"{"image":"data:image/png;base64,iVBO"}"#,
+            ),
+            (
+                VerifyRequest::image_url("https://x.example/a.jpg"),
+                r#"{"imageUrl":"https://x.example/a.jpg"}"#,
+            ),
+        ] {
+            assert_eq!(serde_json::to_string(&req).unwrap(), json);
+            assert_eq!(serde_json::from_str::<VerifyRequest>(json).unwrap(), req);
+        }
+    }
+
+    #[test]
+    fn verify_request_debug_omits_picture() {
+        let dbg = format!("{:?}", VerifyRequest::image_base64("A".repeat(4096)));
+        assert_eq!(dbg, "Image(<4096 base64 bytes>)");
+    }
+
+    #[test]
+    fn raw_account_empty_object_is_none() {
+        let v = serde_json::json!({ "type": "", "value": "" });
+        assert_eq!(RawAccount::from_value(&v), None);
+        // A known type with no number is still information.
+        let v = serde_json::json!({ "type": "BANKAC", "value": "" });
+        assert_eq!(RawAccount::from_value(&v).unwrap().kind(), Some("BANKAC"));
+    }
+
+    #[test]
     fn raw_data_mixed_shapes() {
         let v: Value = serde_json::json!({
             "amount": "100.38",
@@ -574,10 +736,15 @@ mod tests {
                 "name": "MR. Somchai Jaidee",
                 "account": { "type": "BANKAC", "value": "xxxxx1234x" }
             },
+            "ref1": "INV1",
+            "ref2": "",
             "somethingNew": 1
         });
         let raw = RawData::from_value(&v).unwrap();
         assert_eq!(raw.amount_satang(), Some(10038));
+        assert_eq!(raw.ref1.as_deref(), Some("INV1"));
+        assert_eq!(raw.ref2, None);
+        assert_eq!(raw.ref3, None);
         assert_eq!(raw.date(), NaiveDate::from_ymd_opt(2025, 10, 5));
         assert_eq!(raw.time(), NaiveTime::from_hms_opt(22, 9, 59));
         let recv = raw.receiver.unwrap();

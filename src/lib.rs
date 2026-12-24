@@ -1,11 +1,11 @@
 //! Unofficial Rust client for the [HippoPay Slip API](https://docs.slip.hippopay.io/):
-//! verify Thai bank transfer slips by their QR code.
+//! verify Thai bank transfer slips by their QR code or a picture of the slip.
 //!
 //! The API has two endpoints, both covered here:
 //!
 //! | Endpoint | Method | Cost |
 //! | --- | --- | --- |
-//! | `POST /api/v1/verify` | [`Client::verify`] | 1 credit per successful verification |
+//! | `POST /api/v1/verify` | [`Client::verify`], [`Client::verify_image`], [`Client::verify_image_url`] | 1 credit per newly verified slip |
 //! | `POST /api/v1/usage` | [`Client::usage`] | free, 30 requests/min |
 //!
 //! # Example
@@ -19,7 +19,9 @@
 //! match client.verify("0041000600000101030040220015278220959BPP134195102TH9104B31B").await {
 //!     Ok(slip) => {
 //!         let d = &slip.data;
-//!         println!("{} satang, ref {}", d.amount_satang(), d.transaction_id);
+//!         println!("{} from {}", d.transaction_id, d.sender_name);
+//!         if d.amount_satang() == Some(10_038) { /* 100.38 baht, as expected */ }
+//!         if slip.is_duplicated() { /* this slip was already used */ }
 //!         if d.receiver_bank() == Some(Bank::Ktb) { /* ... */ }
 //!     }
 //!     Err(Error::Api(e)) if e.is_verification_failure() => {

@@ -1,6 +1,7 @@
 //! Error types.
 
 use std::fmt;
+use std::time::Duration;
 
 /// Result alias used throughout the crate.
 pub type Result<T, E = Error> = std::result::Result<T, E>;
@@ -59,8 +60,10 @@ impl Error {
 
     /// Whether retrying the same request later may succeed.
     ///
-    /// True for rate limiting (1035), usage temporarily unavailable (1036),
-    /// HTTP 5xx, client-side timeouts and connection errors.
+    /// True for rate limiting (1035, 1047), temporary unavailability (1036,
+    /// 1046, and the HTTP 503 without a code), other HTTP 5xx, client-side
+    /// timeouts and connection errors. If the API said how long to wait, see
+    /// [`ApiError::retry_after`].
     ///
     /// Verification-network failures ([`ApiError::is_verification_failure`])
     /// are *not* included because a malformed QR code produces the same shape;
@@ -93,7 +96,14 @@ pub struct ApiError {
     /// Error code from the body, if present.
     pub code: Option<ErrorCode>,
     /// Human-readable message from the body.
+    ///
+    /// It can end with a reason in parentheses, for example
+    /// `cannot download image (http status 404)`, so branch on
+    /// [`code`](Self::code) instead.
     pub message: String,
+    /// How long to wait before retrying, from the `Retry-After` header. Sent
+    /// with 1046 and 1047.
+    pub retry_after: Option<Duration>,
 }
 
 impl ApiError {
@@ -117,15 +127,21 @@ impl ApiError {
         self.code == Some(ErrorCode::InsufficientFund)
     }
 
-    /// `true` for 1035 or HTTP 429.
+    /// `true` for 1035, 1047 or HTTP 429.
     pub fn is_rate_limited(&self) -> bool {
-        self.code == Some(ErrorCode::RateLimited) || self.http_status == 429
+        matches!(
+            self.code,
+            Some(ErrorCode::RateLimited | ErrorCode::TooManyImageRequests)
+        ) || self.http_status == 429
     }
 
     /// See [`Error::is_retryable`].
     pub fn is_retryable(&self) -> bool {
         self.is_rate_limited()
-            || self.code == Some(ErrorCode::UsageUnavailable)
+            || matches!(
+                self.code,
+                Some(ErrorCode::UsageUnavailable | ErrorCode::ImageServiceBusy)
+            )
             || self.http_status >= 500
     }
 }
@@ -173,6 +189,32 @@ pub enum ErrorCode {
     RateLimited,
     /// 1036 (HTTP 503) `usage temporarily unavailable`: retry later.
     UsageUnavailable,
+    /// 1040 (HTTP 400) `invalid image`: not valid base64, a damaged file, or not a JPEG,
+    /// PNG or WebP picture (`/verify`).
+    InvalidImage,
+    /// 1041 (HTTP 400 or 413) `image is too large`: over 5 MB or 50 megapixels, or a
+    /// request body over 10 MB (`/verify`).
+    ImageTooLarge,
+    /// 1042 (HTTP 400) `image url is not allowed`: not https, a port, an IP address or a
+    /// host that is not public (`/verify`).
+    ImageUrlNotAllowed,
+    /// 1043 (HTTP 400) `cannot download image`: connection error, timeout, redirect or a
+    /// status other than 200 (`/verify`).
+    ImageDownloadFailed,
+    /// 1044 (HTTP 400) `qr code not found in image` (`/verify`).
+    QrCodeNotFound,
+    /// 1045 (HTTP 400) `more than one qr code found in image`, for example two slips in
+    /// one picture (`/verify`).
+    MultipleQrCodes,
+    /// 1046 (HTTP 503) `image service is busy, try again`: retry after
+    /// [`ApiError::retry_after`] (`/verify`).
+    ImageServiceBusy,
+    /// 1047 (HTTP 429) `too many image requests in progress` for this account: retry
+    /// after [`ApiError::retry_after`] (`/verify`).
+    TooManyImageRequests,
+    /// 1050 (HTTP 400) `invalid qrcode (must be a string)`: also sent when the QR text is
+    /// longer than 512 characters (`/verify`).
+    InvalidQrcode,
     /// A code not in the documentation (for example 1024, which the docs
     /// list as an auth error without defining it).
     Unknown(i64),
@@ -193,6 +235,15 @@ impl ErrorCode {
             1034 => Self::InvalidGroupBy,
             1035 => Self::RateLimited,
             1036 => Self::UsageUnavailable,
+            1040 => Self::InvalidImage,
+            1041 => Self::ImageTooLarge,
+            1042 => Self::ImageUrlNotAllowed,
+            1043 => Self::ImageDownloadFailed,
+            1044 => Self::QrCodeNotFound,
+            1045 => Self::MultipleQrCodes,
+            1046 => Self::ImageServiceBusy,
+            1047 => Self::TooManyImageRequests,
+            1050 => Self::InvalidQrcode,
             other => Self::Unknown(other),
         }
     }
@@ -211,6 +262,15 @@ impl ErrorCode {
             Self::InvalidGroupBy => 1034,
             Self::RateLimited => 1035,
             Self::UsageUnavailable => 1036,
+            Self::InvalidImage => 1040,
+            Self::ImageTooLarge => 1041,
+            Self::ImageUrlNotAllowed => 1042,
+            Self::ImageDownloadFailed => 1043,
+            Self::QrCodeNotFound => 1044,
+            Self::MultipleQrCodes => 1045,
+            Self::ImageServiceBusy => 1046,
+            Self::TooManyImageRequests => 1047,
+            Self::InvalidQrcode => 1050,
             Self::Unknown(c) => c,
         }
     }
@@ -235,9 +295,15 @@ mod tests {
     #[test]
     fn code_roundtrip() {
         for c in [
-            1020, 1021, 1022, 1023, 1024, 1030, 1031, 1032, 1033, 1034, 1035, 1036, 9999,
+            1020, 1021, 1022, 1023, 1024, 1030, 1031, 1032, 1033, 1034, 1035, 1036, 1040, 1041,
+            1042, 1043, 1044, 1045, 1046, 1047, 1050, 9999,
         ] {
-            assert_eq!(ErrorCode::from_i64(c).as_i64(), c);
+            let code = ErrorCode::from_i64(c);
+            assert_eq!(code.as_i64(), c);
+            assert_eq!(
+                matches!(code, ErrorCode::Unknown(_)),
+                [1024, 9999].contains(&c)
+            );
         }
         assert_eq!(ErrorCode::from_i64(1024), ErrorCode::Unknown(1024));
     }

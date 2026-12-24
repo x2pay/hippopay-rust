@@ -4,7 +4,7 @@
 //! (`senderBankCode` / `receiverBankCode`) and a short name (`senderBank` /
 //! `receiverBank`). The docs say to map on the code and to expect unknown
 //! values: `receiverBankCode` can be empty, `000`, or a code not listed here,
-//! and `receiverBank` can then be `null`.
+//! and `receiverBank` is then missing.
 //!
 //! Note that **`011` and `074` both mean ttb** in this API (`074` here differs
 //! from the Bank of Thailand's code 074), so both map to [`Bank::Ttb`].

@@ -11,9 +11,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("usage: blocking_verify <qr payload>")?;
     let client = hippopay::blocking::Client::from_env()?;
     let slip = client.verify(qrcode)?;
+    let amount = slip
+        .data
+        .amount
+        .map_or("unknown amount".into(), |a| format!("{a:.2} THB"));
     println!(
-        "{} {:.2} THB  {} -> {}",
-        slip.data.transaction_id, slip.data.amount, slip.data.sender_name, slip.data.receiver_name
+        "{} {amount}  {} -> {}",
+        slip.data.transaction_id, slip.data.sender_name, slip.data.receiver_name
     );
     Ok(())
 }

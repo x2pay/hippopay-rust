@@ -1,0 +1,761 @@
+{
+  "info": {
+    "name": "Slip's QR Code Verification API",
+    "description": "Verifies QR codes printed on Thai bank transfer slips. A slip can be sent as the QR text (`qrcode`) or as a picture of the slip (`image` as base64, or `imageUrl` as an https link).\n\nSet the two collection variables before sending a request:\n\n- `baseUrl` — the base URL issued to you with your API key\n- `apiKey` — your API key, sent as the `x-api-key` header\n\nEach successful verification consumes one credit from your balance. Failed verifications are free.\n\nNote: a failure inside the external verification network returns HTTP 200 with `status: \"error\"` in the body, so branch on `status` rather than on the HTTP status code alone.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.example.com",
+      "type": "string",
+      "description": "Base URL issued with your API key"
+    },
+    {
+      "key": "apiKey",
+      "value": "your_actual_api_key",
+      "type": "string",
+      "description": "Your API key, sent as the x-api-key header"
+    }
+  ],
+  "item": [
+    {
+      "name": "Verify slip QR code",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-api-key", "value": "{{apiKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"qrcode\": \"0002010102115302TH5416Bank_Slip_QR_Data6204ABCD62070503***631041F4\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/verify",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "verify"]
+        },
+        "description": "Submits the raw QR string read from a bank slip and returns the parsed transaction."
+      },
+      "response": [
+        {
+          "name": "200 — Verified",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": \"0041000600000101030040220015279093012BPP082565102TH9104762D\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"amount\": 500,\n    \"dateTime\": \"2025-10-06T02:30:12Z\",\n    \"timestamp\": 1759717812,\n    \"transactionId\": \"015279093012BPP08256\",\n    \"senderBankAccountNumber\": \"xxxxx1234x\",\n    \"senderName\": \"นาย สมชาย ใ\",\n    \"senderNameEN\": \"นาย สมชาย ใ\",\n    \"senderBank\": \"KBANK\",\n    \"senderBankCode\": \"004\",\n    \"receiverBankAccountNumber\": \"xxxxx5678x\",\n    \"receiverName\": \"MR. SOMSAK RAKDEE\",\n    \"receiverNameEN\": \"MR. SOMSAK RAKDEE\",\n    \"receiverBank\": \"KBANK\",\n    \"receiverBankCode\": \"004\",\n    \"receiverPromptpay\": \"\",\n    \"receiverProxyType\": \"\",\n    \"rawData\": {\n      \"transRef\": \"015279093012BPP08256\",\n      \"sendingBank\": \"004\",\n      \"receivingBank\": \"004\",\n      \"transDate\": \"20251006\",\n      \"transTime\": \"09:30:12\",\n      \"sender\": {\n        \"displayName\": \"นาย สมชาย ใ\",\n        \"name\": \"นาย สมชาย ใ\",\n        \"proxy\": {\n          \"type\": \"\",\n          \"value\": \"\"\n        },\n        \"account\": {\n          \"type\": \"BANKAC\",\n          \"value\": \"xxx-x-x1234-x\"\n        }\n      },\n      \"receiver\": {\n        \"displayName\": \"MR. SOMSAK RAKDEE\",\n        \"name\": \"MR. SOMSAK RAKDEE\",\n        \"proxy\": {\n          \"type\": \"\",\n          \"value\": \"\"\n        },\n        \"account\": {\n          \"type\": \"BANKAC\",\n          \"value\": \"xxx-x-x5678-x\"\n        }\n      },\n      \"amount\": \"500\",\n      \"paidLocalAmount\": \"500\",\n      \"paidLocalCurrency\": \"764\",\n      \"countryCode\": \"TH\",\n      \"ref1\": \"\",\n      \"ref2\": \"\",\n      \"ref3\": \"\"\n    }\n  },\n  \"message\": \"OK\",\n  \"qrcode\": \"0041000600000101030040220015279093012BPP082565102TH9104762D\"\n}"
+        },
+        {
+          "name": "200 — Verified (no receiver name)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": \"0046000600000101030140225202510067QxWkR5tYbN2mPzLc5102TH91046EDD\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"amount\": 1500,\n    \"dateTime\": \"2025-10-06T02:15:42Z\",\n    \"timestamp\": 1759716942,\n    \"transactionId\": \"202510067QxWkR5tYbN2mPzLc\",\n    \"senderBankAccountNumber\": \"xxxxxx1234\",\n    \"senderName\": \"นางสาว สมหญิง ร.\",\n    \"senderNameEN\": \"นางสาว สมหญิง ร.\",\n    \"senderBank\": \"SCB\",\n    \"senderBankCode\": \"014\",\n    \"receiverBankAccountNumber\": \"1234567890\",\n    \"receiverName\": \"\",\n    \"receiverNameEN\": \"\",\n    \"receiverBank\": \"KKP\",\n    \"receiverBankCode\": \"069\",\n    \"receiverPromptpay\": \"\",\n    \"receiverProxyType\": \"\",\n    \"rawData\": {\n      \"transRef\": \"202510067QxWkR5tYbN2mPzLc\",\n      \"sendingBank\": \"014\",\n      \"receivingBank\": \"069\",\n      \"transDate\": \"20251006\",\n      \"transTime\": \"09:15:42\",\n      \"sender\": {\n        \"displayName\": \"นางสาว สมหญิง ร.\",\n        \"name\": \"นางสาว สมหญิง ร.\",\n        \"proxy\": {\n          \"type\": \"\",\n          \"value\": \"\"\n        },\n        \"account\": {\n          \"type\": \"BANKAC\",\n          \"value\": \"xxxx-xx123-4\"\n        }\n      },\n      \"receiver\": {\n        \"displayName\": \"\",\n        \"name\": \"\",\n        \"proxy\": {\n          \"type\": \"\",\n          \"value\": \"\"\n        },\n        \"account\": {\n          \"type\": \"BANKAC\",\n          \"value\": \"1234567890\"\n        }\n      },\n      \"amount\": \"1500\",\n      \"paidLocalAmount\": \"1500\",\n      \"paidLocalCurrency\": \"764\",\n      \"countryCode\": \"TH\",\n      \"ref1\": \"\",\n      \"ref2\": \"\",\n      \"ref3\": \"\"\n    }\n  },\n  \"message\": \"OK\",\n  \"qrcode\": \"0046000600000101030140225202510067QxWkR5tYbN2mPzLc5102TH91046EDD\"\n}"
+        },
+        {
+          "name": "200 — Verified (PromptPay national or tax ID)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": \"0041000600000101030040220015279123005BPP068125102TH9104C4A7\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"amount\": 2590,\n    \"dateTime\": \"2025-10-06T05:30:05Z\",\n    \"timestamp\": 1759728605,\n    \"transactionId\": \"015279123005BPP06812\",\n    \"senderBankAccountNumber\": \"xxxxx4321x\",\n    \"senderName\": \"น.ส. มานี ม\",\n    \"senderNameEN\": \"น.ส. มานี ม\",\n    \"senderBank\": \"KBANK\",\n    \"senderBankCode\": \"004\",\n    \"receiverBankAccountNumber\": \"xxxxxxxxx5678\",\n    \"receiverName\": \"SAMPLE STORE COMPANY LIMITED\",\n    \"receiverNameEN\": \"SAMPLE STORE COMPANY LIMITED\",\n    \"receiverBank\": \"KTB\",\n    \"receiverBankCode\": \"006\",\n    \"receiverPromptpay\": \"xxxxxxxxx5678\",\n    \"receiverProxyType\": \"NATID\",\n    \"rawData\": {\n      \"transRef\": \"015279123005BPP06812\",\n      \"sendingBank\": \"004\",\n      \"receivingBank\": \"006\",\n      \"transDate\": \"20251006\",\n      \"transTime\": \"12:30:05\",\n      \"sender\": {\n        \"displayName\": \"น.ส. มานี ม\",\n        \"name\": \"น.ส. มานี ม\",\n        \"proxy\": {\n          \"type\": \"\",\n          \"value\": \"\"\n        },\n        \"account\": {\n          \"type\": \"BANKAC\",\n          \"value\": \"xxx-x-x4321-x\"\n        }\n      },\n      \"receiver\": {\n        \"displayName\": \"SAMPLE STORE COMPANY LIMITED\",\n        \"name\": \"SAMPLE STORE COMPANY LIMITED\",\n        \"proxy\": {\n          \"type\": \"NATID\",\n          \"value\": \"x-xxxx-xxxx5-67-8\"\n        },\n        \"account\": {\n          \"type\": \"NATID\",\n          \"value\": \"x-xxxx-xxxx5-67-8\"\n        }\n      },\n      \"amount\": \"2590\",\n      \"paidLocalAmount\": \"2590\",\n      \"paidLocalCurrency\": \"764\",\n      \"countryCode\": \"TH\",\n      \"ref1\": \"\",\n      \"ref2\": \"\",\n      \"ref3\": \"\"\n    }\n  },\n  \"message\": \"OK\",\n  \"qrcode\": \"0041000600000101030040220015279123005BPP068125102TH9104C4A7\"\n}"
+        },
+        {
+          "name": "200 — Verified (PromptPay mobile number)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": \"0041000600000101030040220015279184510BPP022775102TH9104E854\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"amount\": 350,\n    \"dateTime\": \"2025-10-06T11:45:10Z\",\n    \"timestamp\": 1759751110,\n    \"transactionId\": \"015279184510BPP02277\",\n    \"senderBankAccountNumber\": \"xxxxx8765x\",\n    \"senderName\": \"นาย ปิติ ช\",\n    \"senderNameEN\": \"นาย ปิติ ช\",\n    \"senderBank\": \"KBANK\",\n    \"senderBankCode\": \"004\",\n    \"receiverBankAccountNumber\": \"xxxxxx5678\",\n    \"receiverName\": \"MANEE MEEJAI\",\n    \"receiverNameEN\": \"MANEE MEEJAI\",\n    \"receiverBank\": \"GSB\",\n    \"receiverBankCode\": \"030\",\n    \"receiverPromptpay\": \"xxxxxx5678\",\n    \"receiverProxyType\": \"MSISDN\",\n    \"rawData\": {\n      \"transRef\": \"015279184510BPP02277\",\n      \"sendingBank\": \"004\",\n      \"receivingBank\": \"030\",\n      \"transDate\": \"20251006\",\n      \"transTime\": \"18:45:10\",\n      \"sender\": {\n        \"displayName\": \"นาย ปิติ ช\",\n        \"name\": \"นาย ปิติ ช\",\n        \"proxy\": {\n          \"type\": \"\",\n          \"value\": \"\"\n        },\n        \"account\": {\n          \"type\": \"BANKAC\",\n          \"value\": \"xxx-x-x8765-x\"\n        }\n      },\n      \"receiver\": {\n        \"displayName\": \"MANEE MEEJAI\",\n        \"name\": \"MANEE MEEJAI\",\n        \"proxy\": {\n          \"type\": \"MSISDN\",\n          \"value\": \"xxx-xxx-5678\"\n        },\n        \"account\": {\n          \"type\": \"MSISDN\",\n          \"value\": \"xxx-xxx-5678\"\n        }\n      },\n      \"amount\": \"350\",\n      \"paidLocalAmount\": \"350\",\n      \"paidLocalCurrency\": \"764\",\n      \"countryCode\": \"TH\",\n      \"ref1\": \"\",\n      \"ref2\": \"\",\n      \"ref3\": \"\"\n    }\n  },\n  \"message\": \"OK\",\n  \"qrcode\": \"0041000600000101030040220015279184510BPP022775102TH9104E854\"\n}"
+        },
+        {
+          "name": "200 — Verified (PromptPay, bank account returned)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": \"0046000600000101030060225A2510070805330000123456785102TH9104BD49\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"amount\": 4280.75,\n    \"dateTime\": \"2025-10-07T01:05:33Z\",\n    \"timestamp\": 1759799133,\n    \"transactionId\": \"A251007080533000012345678\",\n    \"senderBankAccountNumber\": \"xxxxxx1234\",\n    \"senderName\": \"นายวีระ ใจกล้า\",\n    \"senderNameEN\": \"นายวีระ ใจกล้า\",\n    \"senderBank\": \"KTB\",\n    \"senderBankCode\": \"006\",\n    \"receiverBankAccountNumber\": \"xxxxxx5678\",\n    \"receiverName\": \"SAMPLE STORE COMPANY LIMITED\",\n    \"receiverNameEN\": \"SAMPLE STORE COMPANY LIMITED\",\n    \"receiverBank\": \"KTB\",\n    \"receiverBankCode\": \"006\",\n    \"receiverPromptpay\": \"\",\n    \"receiverProxyType\": \"NATID\",\n    \"rawData\": {\n      \"transRef\": \"A251007080533000012345678\",\n      \"sendingBank\": \"006\",\n      \"receivingBank\": \"006\",\n      \"transDate\": \"20251007\",\n      \"transTime\": \"08:05:33\",\n      \"sender\": {\n        \"displayName\": \"นายวีระ ใจกล้า\",\n        \"name\": \"นายวีระ ใจกล้า\",\n        \"proxy\": {\n          \"type\": \"\",\n          \"value\": \"\"\n        },\n        \"account\": {\n          \"type\": \"BANKAC\",\n          \"value\": \"XXX-X-XX123-4\"\n        }\n      },\n      \"receiver\": {\n        \"displayName\": \"SAMPLE STORE COMPANY LIMITED\",\n        \"name\": \"SAMPLE STORE COMPANY LIMITED\",\n        \"proxy\": {\n          \"type\": \"NATID\",\n          \"value\": \"XXXXXXXXX9012\"\n        },\n        \"account\": {\n          \"type\": \"BANKAC\",\n          \"value\": \"XXX-X-XX567-8\"\n        }\n      },\n      \"amount\": \"4280.75\",\n      \"paidLocalAmount\": \"4280.75\",\n      \"paidLocalCurrency\": \"764\",\n      \"countryCode\": \"TH\",\n      \"ref1\": \"\",\n      \"ref2\": \"\",\n      \"ref3\": \"\"\n    }\n  },\n  \"message\": \"OK\",\n  \"qrcode\": \"0046000600000101030060225A2510070805330000123456785102TH9104BD49\"\n}"
+        },
+        {
+          "name": "200 — Verified (e-wallet)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": \"0041000600000101030040220015280132048BPP091545102TH91043B4D\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"amount\": 200,\n    \"dateTime\": \"2025-10-07T06:20:48Z\",\n    \"timestamp\": 1759818048,\n    \"transactionId\": \"015280132048BPP09154\",\n    \"senderBankAccountNumber\": \"xxxxx1234x\",\n    \"senderName\": \"นาย สมชาย ใ\",\n    \"senderNameEN\": \"นาย สมชาย ใ\",\n    \"senderBank\": \"KBANK\",\n    \"senderBankCode\": \"004\",\n    \"receiverBankAccountNumber\": \"004xxxxxxxx5678\",\n    \"receiverName\": \"CHUJAI RAKDEE\",\n    \"receiverNameEN\": \"CHUJAI RAKDEE\",\n    \"receiverBank\": \"KBANK\",\n    \"receiverBankCode\": \"004\",\n    \"receiverPromptpay\": \"004xxxxxxxx5678\",\n    \"receiverProxyType\": \"EWALLETID\",\n    \"rawData\": {\n      \"transRef\": \"015280132048BPP09154\",\n      \"sendingBank\": \"004\",\n      \"receivingBank\": \"004\",\n      \"transDate\": \"20251007\",\n      \"transTime\": \"13:20:48\",\n      \"sender\": {\n        \"displayName\": \"นาย สมชาย ใ\",\n        \"name\": \"นาย สมชาย ใ\",\n        \"proxy\": {\n          \"type\": \"\",\n          \"value\": \"\"\n        },\n        \"account\": {\n          \"type\": \"BANKAC\",\n          \"value\": \"xxx-x-x1234-x\"\n        }\n      },\n      \"receiver\": {\n        \"displayName\": \"CHUJAI RAKDEE\",\n        \"name\": \"CHUJAI RAKDEE\",\n        \"proxy\": {\n          \"type\": \"EWALLETID\",\n          \"value\": \"004-xxxxxxxx-5678\"\n        },\n        \"account\": {\n          \"type\": \"EWALLETID\",\n          \"value\": \"004-xxxxxxxx-5678\"\n        }\n      },\n      \"amount\": \"200\",\n      \"paidLocalAmount\": \"200\",\n      \"paidLocalCurrency\": \"764\",\n      \"countryCode\": \"TH\",\n      \"ref1\": \"\",\n      \"ref2\": \"\",\n      \"ref3\": \"\"\n    }\n  },\n  \"message\": \"OK\",\n  \"qrcode\": \"0041000600000101030040220015280132048BPP091545102TH91043B4D\"\n}"
+        },
+        {
+          "name": "200 — Verified (bill payment)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": \"0041000600000101030040220015280201027BPP033605102TH9104AF01\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"amount\": 899,\n    \"dateTime\": \"2025-10-07T13:10:27Z\",\n    \"timestamp\": 1759842627,\n    \"transactionId\": \"015280201027BPP03360\",\n    \"senderBankAccountNumber\": \"xxxxx4321x\",\n    \"senderName\": \"น.ส. มานี ม\",\n    \"senderNameEN\": \"น.ส. มานี ม\",\n    \"senderBank\": \"KBANK\",\n    \"senderBankCode\": \"004\",\n    \"receiverBankAccountNumber\": \"010555500000600\",\n    \"receiverName\": \"บริษัท ตัวอย่าง เพย์เมนต์ (ประเทศไทย)\",\n    \"receiverNameEN\": \"บริษัท ตัวอย่าง เพย์เมนต์ (ประเทศไทย)\",\n    \"receiverBankCode\": \"\",\n    \"receiverPromptpay\": \"010555500000600\",\n    \"receiverProxyType\": \"\",\n    \"rawData\": {\n      \"transRef\": \"015280201027BPP03360\",\n      \"sendingBank\": \"004\",\n      \"receivingBank\": \"\",\n      \"transDate\": \"20251007\",\n      \"transTime\": \"20:10:27\",\n      \"sender\": {\n        \"displayName\": \"น.ส. มานี ม\",\n        \"name\": \"น.ส. มานี ม\",\n        \"proxy\": {\n          \"type\": \"\",\n          \"value\": \"\"\n        },\n        \"account\": {\n          \"type\": \"BANKAC\",\n          \"value\": \"xxx---x-x43-21-x\"\n        }\n      },\n      \"receiver\": {\n        \"displayName\": \"บริษัท ตัวอย่าง เพย์เมนต์ (ประเทศไทย)\",\n        \"name\": \"บริษัท ตัวอย่าง เพย์เมนต์ (ประเทศไทย)\",\n        \"proxy\": {\n          \"type\": \"\",\n          \"value\": \"\"\n        },\n        \"account\": {\n          \"type\": \"BILLERID\",\n          \"value\": \"010555500000600\"\n        }\n      },\n      \"amount\": \"899\",\n      \"paidLocalAmount\": \"899\",\n      \"paidLocalCurrency\": \"764\",\n      \"countryCode\": \"TH\",\n      \"ref1\": \"6601234567\",\n      \"ref2\": \"20251007\",\n      \"ref3\": \"\"\n    }\n  },\n  \"message\": \"OK\",\n  \"qrcode\": \"0041000600000101030040220015280201027BPP033605102TH9104AF01\"\n}"
+        },
+        {
+          "name": "200 — Verified (bill payment, other form)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": \"0046000600000101030060225A2510081015300000987654325102TH91042B29\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"amount\": 1250,\n    \"dateTime\": \"2025-10-08T03:15:30Z\",\n    \"timestamp\": 1759893330,\n    \"transactionId\": \"A251008101530000098765432\",\n    \"senderBankAccountNumber\": \"xxxxxx4321\",\n    \"senderName\": \"นายมานะ อดทน\",\n    \"senderNameEN\": \"นายมานะ อดทน\",\n    \"senderBank\": \"KTB\",\n    \"senderBankCode\": \"006\",\n    \"receiverBankAccountNumber\": \"9876543210\",\n    \"receiverName\": \"SAMPLEPAY\",\n    \"receiverNameEN\": \"SAMPLEPAY\",\n    \"receiverBank\": \"KKP\",\n    \"receiverBankCode\": \"069\",\n    \"receiverPromptpay\": \"\",\n    \"receiverProxyType\": \"BILLERID\",\n    \"rawData\": {\n      \"transRef\": \"A251008101530000098765432\",\n      \"sendingBank\": \"006\",\n      \"receivingBank\": \"069\",\n      \"transDate\": \"20251008\",\n      \"transTime\": \"10:15:30\",\n      \"sender\": {\n        \"displayName\": \"นายมานะ อดทน\",\n        \"name\": \"นายมานะ อดทน\",\n        \"proxy\": {\n          \"type\": \"\",\n          \"value\": \"\"\n        },\n        \"account\": {\n          \"type\": \"BANKAC\",\n          \"value\": \"XXX-X-XX432-1\"\n        }\n      },\n      \"receiver\": {\n        \"displayName\": \"SAMPLEPAY\",\n        \"name\": \"SAMPLEPAY\",\n        \"proxy\": {\n          \"type\": \"BILLERID\",\n          \"value\": \"010555500001401\"\n        },\n        \"account\": {\n          \"type\": \"BANKAC\",\n          \"value\": \"9876543210\"\n        }\n      },\n      \"amount\": \"1250\",\n      \"paidLocalAmount\": \"1250\",\n      \"paidLocalCurrency\": \"764\",\n      \"countryCode\": \"TH\",\n      \"ref1\": \"INV2510080012345\",\n      \"ref2\": \"TXN2510080001234\",\n      \"ref3\": \"\"\n    }\n  },\n  \"message\": \"Slip found.\",\n  \"qrcode\": \"0046000600000101030060225A2510081015300000987654325102TH91042B29\"\n}"
+        },
+        {
+          "name": "200 — Duplicate (verified before, no credit used)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": \"0041000600000101030040220015279093012BPP082565102TH9104762D\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"success\",\n  \"message\": \"duplicated\",\n  \"data\": {\n    \"amount\": 500,\n    \"dateTime\": \"2025-10-06T02:30:12Z\",\n    \"timestamp\": 1759717812,\n    \"transactionId\": \"015279093012BPP08256\",\n    \"senderBankAccountNumber\": \"xxxxx1234x\",\n    \"senderName\": \"นาย สมชาย ใ\",\n    \"senderNameEN\": \"นาย สมชาย ใ\",\n    \"senderBank\": \"KBANK\",\n    \"senderBankCode\": \"004\",\n    \"receiverBankAccountNumber\": \"xxxxx5678x\",\n    \"receiverName\": \"MR. SOMSAK RAKDEE\",\n    \"receiverNameEN\": \"MR. SOMSAK RAKDEE\",\n    \"receiverBank\": \"KBANK\",\n    \"receiverBankCode\": \"004\",\n    \"receiverPromptpay\": \"\",\n    \"receiverProxyType\": \"\",\n    \"rawData\": {\n      \"transRef\": \"015279093012BPP08256\",\n      \"sendingBank\": \"004\",\n      \"receivingBank\": \"004\",\n      \"transDate\": \"20251006\",\n      \"transTime\": \"09:30:12\",\n      \"sender\": {\n        \"displayName\": \"นาย สมชาย ใ\",\n        \"name\": \"นาย สมชาย ใ\",\n        \"proxy\": {\n          \"type\": \"\",\n          \"value\": \"\"\n        },\n        \"account\": {\n          \"type\": \"BANKAC\",\n          \"value\": \"xxx-x-x1234-x\"\n        }\n      },\n      \"receiver\": {\n        \"displayName\": \"MR. SOMSAK RAKDEE\",\n        \"name\": \"MR. SOMSAK RAKDEE\",\n        \"proxy\": {\n          \"type\": \"\",\n          \"value\": \"\"\n        },\n        \"account\": {\n          \"type\": \"BANKAC\",\n          \"value\": \"xxx-x-x5678-x\"\n        }\n      },\n      \"amount\": \"500\",\n      \"paidLocalAmount\": \"500\",\n      \"paidLocalCurrency\": \"764\",\n      \"countryCode\": \"TH\",\n      \"ref1\": \"\",\n      \"ref2\": \"\",\n      \"ref3\": \"\"\n    }\n  },\n  \"qrcode\": \"0041000600000101030040220015279093012BPP082565102TH9104762D\"\n}"
+        },
+        {
+          "name": "200 — Duplicate (older slip)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": \"0041000600000101030040220015278220959BPP134195102TH9104B31B\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"success\",\n  \"message\": \"duplicated\",\n  \"data\": {\n    \"amount\": 100.38,\n    \"dateTime\": \"2025-10-05T15:09:59Z\",\n    \"timestamp\": 1759676999,\n    \"transactionId\": \"015278220959BPP13419\",\n    \"senderBankAccountNumber\": \"xxxxx1234x\",\n    \"senderName\": \"นาย สมชาย ใจดี\",\n    \"senderNameEN\": \"MR. Somchai Jaidee\",\n    \"senderBank\": \"KBANK\",\n    \"senderBankCode\": \"004\",\n    \"receiverBankAccountNumber\": \"xxxxxxxxx5678\",\n    \"receiverName\": \"บริษัท ร้านค้าตัวอย่าง จำกัด\",\n    \"receiverNameEN\": \"SAMPLE STORE COMPANY LTD\",\n    \"receiverBank\": \"KTB\",\n    \"receiverBankCode\": \"006\",\n    \"receiverPromptpay\": \"xxxxxxxxx5678\",\n    \"receiverProxyType\": \"NATID\",\n    \"rawData\": {\n      \"amount\": \"100.38\",\n      \"transTime\": \"22:09:59\",\n      \"receiver\": {\n        \"proxy\": {\n          \"type\": \"NATID\",\n          \"value\": \"x-xxxx-xxxx5-67-8\"\n        },\n        \"displayName\": \"บริษัท ร้านค้าตัวอย่าง จำกัด\",\n        \"name\": \"SAMPLE STORE COMPANY LTD\",\n        \"account\": \"\"\n      },\n      \"paidLocalAmount\": \"100.38\",\n      \"ref2\": \"\",\n      \"ref1\": \"\",\n      \"transRef\": \"015278220959BPP13419\",\n      \"sender\": {\n        \"proxy\": \"\",\n        \"displayName\": \"นาย สมชาย ใจดี\",\n        \"name\": \"MR. Somchai Jaidee\",\n        \"account\": {\n          \"type\": \"BANKAC\",\n          \"value\": \"xxx-x-x1234-x\"\n        }\n      },\n      \"ref3\": \"\",\n      \"countryCode\": \"TH\",\n      \"sendingBank\": \"004\",\n      \"receivingBank\": \"006\",\n      \"transDate\": \"20251005\",\n      \"paidLocalCurrency\": \"764\"\n    }\n  },\n  \"qrcode\": \"0041000600000101030040220015278220959BPP134195102TH9104B31B\"\n}"
+        },
+        {
+          "name": "401 — Missing API key (1020)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": \"your_qr_code_data\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "Unauthorized",
+          "code": 401,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"error\",\n  \"code\": 1020,\n  \"message\": \"api key is missing\"\n}"
+        },
+        {
+          "name": "401 — Invalid API key (1021)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "not_a_real_key" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": \"your_qr_code_data\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "Unauthorized",
+          "code": 401,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"error\",\n  \"code\": 1021,\n  \"message\": \"invalid api key\"\n}"
+        },
+        {
+          "name": "400 — User not found (1022)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": \"your_qr_code_data\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"error\",\n  \"code\": 1022,\n  \"message\": \"user not found\"\n}"
+        },
+        {
+          "name": "400 — Insufficient balance (1023)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": \"your_qr_code_data\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"error\",\n  \"code\": 1023,\n  \"message\": \"insufficient fund\"\n}"
+        },
+        {
+          "name": "400 — Invalid qrcode (1050)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": 12345\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"error\",\n  \"code\": 1050,\n  \"message\": \"invalid qrcode (must be a string)\"\n}"
+        },
+        {
+          "name": "200 — Verification service error",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": \"your_qr_code_data\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"error\",\n  \"message\": \"verification service timed out\"\n}"
+        },
+        {
+          "name": "503 — Service temporarily unavailable",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrcode\": \"your_qr_code_data\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "Service Unavailable",
+          "code": 503,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"error\",\n  \"message\": \"service temporarily unavailable\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "Verify slip picture (base64)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-api-key", "value": "{{apiKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"image\": \"/9j/4AAQSkZJRgABAQAAAQABAAD...\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/verify",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "verify"]
+        },
+        "description": "Sends the slip picture as base64 in `image` (JPEG, PNG or WebP, up to 5 MB; a `data:image/...;base64,` prefix is accepted). Replace the sample value with the base64 of your picture. The API reads the QR code out of the picture and verifies it exactly like a `qrcode` request: same response, same credit rules. A picture that cannot be used answers 1040-1047 with a real HTTP status and uses no credit."
+      },
+      "response": [
+        {
+          "name": "400 — Invalid image (1040)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"image\": \"/9j/4AAQSkZJRgABAQAAAQABAAD...\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"error\",\n  \"code\": 1040,\n  \"message\": \"invalid image (not a JPEG, PNG or WebP image)\"\n}"
+        },
+        {
+          "name": "400 — Image too large (1041)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"image\": \"/9j/4AAQSkZJRgABAQAAAQABAAD...\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"error\",\n  \"code\": 1041,\n  \"message\": \"image is too large\"\n}"
+        },
+        {
+          "name": "400 — QR code not found (1044)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"image\": \"/9j/4AAQSkZJRgABAQAAAQABAAD...\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"error\",\n  \"code\": 1044,\n  \"message\": \"qr code not found in image\"\n}"
+        },
+        {
+          "name": "400 — More than one QR code (1045)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"image\": \"/9j/4AAQSkZJRgABAQAAAQABAAD...\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"error\",\n  \"code\": 1045,\n  \"message\": \"more than one qr code found in image\"\n}"
+        },
+        {
+          "name": "503 — Busy, try again (1046)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"image\": \"/9j/4AAQSkZJRgABAQAAAQABAAD...\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "Service Unavailable",
+          "code": 503,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Retry-After", "value": "1" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"error\",\n  \"code\": 1046,\n  \"message\": \"image service is busy, try again\"\n}"
+        },
+        {
+          "name": "429 — Too many image requests (1047)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"image\": \"/9j/4AAQSkZJRgABAQAAAQABAAD...\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "Too Many Requests",
+          "code": 429,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Retry-After", "value": "1" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"error\",\n  \"code\": 1047,\n  \"message\": \"too many image requests in progress\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "Verify slip picture (link)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-api-key", "value": "{{apiKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"imageUrl\": \"https://cdn.example.com/slips/abc123.jpg\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/verify",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "verify"]
+        },
+        "description": "Sends an https link to the slip picture in `imageUrl` (JPEG, PNG or WebP, up to 5 MB). Rules: `https://` only, default port, a public domain name (not an IP address), no username or password in the URL, redirects are not followed, and the download has 5 seconds in total. No cookies or credentials are sent, so the link must work without logging in (a signed URL is fine). The result is the same as a `qrcode` request."
+      },
+      "response": [
+        {
+          "name": "400 — Image URL not allowed (1042)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"imageUrl\": \"http://cdn.example.com/slips/abc123.jpg\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"error\",\n  \"code\": 1042,\n  \"message\": \"image url is not allowed (only https urls are accepted)\"\n}"
+        },
+        {
+          "name": "400 — Cannot download image (1043)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"imageUrl\": \"https://cdn.example.com/slips/abc123.jpg\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "verify"]
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "cookie": [],
+          "body": "{\n  \"status\": \"error\",\n  \"code\": 1043,\n  \"message\": \"cannot download image (http status 404)\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "Get usage for a date range",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-api-key", "value": "{{apiKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"from\": \"2026-11-01\",\n  \"to\": \"2026-11-24\",\n  \"groupBy\": \"day\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/usage",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "usage"]
+        },
+        "description": "Counts this api key's verify requests (total, success, duplicated, failed, usage) over an Asia/Bangkok date range of at most 92 days. Free: no credit is charged. Unlike /verify, errors use real HTTP status codes (400 / 429 / 503)."
+      },
+      "response": []
+    }
+  ]
+}

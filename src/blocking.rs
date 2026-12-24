@@ -3,7 +3,7 @@
 //! Like `reqwest::blocking`, this client must not be created or used from
 //! inside an async runtime; use [`crate::Client`] there instead.
 
-use crate::core::{self, API_KEY_HEADER, ClientBuilder, Config};
+use crate::core::{self, API_KEY_HEADER, ClientBuilder, Config, RawResponse};
 use crate::error::Result;
 use crate::types::{Usage, UsageRequest, VerifyRequest, VerifyResponse};
 
@@ -13,7 +13,7 @@ use crate::types::{Usage, UsageRequest, VerifyRequest, VerifyResponse};
 /// # fn main() -> hippopay::Result<()> {
 /// let client = hippopay::blocking::Client::new("https://api.example.com", "your_api_key")?;
 /// let slip = client.verify("0041000600000101030040220015278220959BPP134195102TH9104B31B")?;
-/// println!("{} THB", slip.data.amount);
+/// println!("{} from {}", slip.data.transaction_id, slip.data.sender_name);
 /// # Ok(()) }
 /// ```
 #[derive(Debug, Clone)]
@@ -61,32 +61,42 @@ impl Client {
         self.verify_request(&VerifyRequest::new(qrcode))
     }
 
+    /// Verifies a slip from the bytes of its picture. See
+    /// [`crate::Client::verify_image`].
+    pub fn verify_image(&self, bytes: impl AsRef<[u8]>) -> Result<VerifyResponse> {
+        self.verify_request(&VerifyRequest::image(bytes))
+    }
+
+    /// Verifies a slip from an `https://` link to its picture. See
+    /// [`crate::Client::verify_image_url`].
+    pub fn verify_image_url(&self, url: impl Into<String>) -> Result<VerifyResponse> {
+        self.verify_request(&VerifyRequest::image_url(url))
+    }
+
     /// Like [`verify`](Self::verify) but takes a prepared [`VerifyRequest`].
     pub fn verify_request(&self, request: &VerifyRequest) -> Result<VerifyResponse> {
-        core::validate_qrcode(&request.qrcode)?;
-        let (status, body) = self.post(&self.config.verify_url, request)?;
-        core::parse_verify(status, &body)
+        core::validate_verify(request)?;
+        let resp = self.post(&self.config.verify_url, request)?;
+        core::parse_verify(&resp)
     }
 
     /// Reports request counts for a date range. See [`crate::Client::usage`].
     pub fn usage(&self, request: &UsageRequest) -> Result<Usage> {
-        let (status, body) = self.post(&self.config.usage_url, request)?;
-        core::parse_usage(status, &body)
+        let resp = self.post(&self.config.usage_url, request)?;
+        core::parse_usage(&resp)
     }
 
-    fn post<B: serde::Serialize + ?Sized>(
-        &self,
-        url: &url::Url,
-        body: &B,
-    ) -> Result<(u16, bytes::Bytes)> {
+    fn post<B: serde::Serialize + ?Sized>(&self, url: &url::Url, body: &B) -> Result<RawResponse> {
         let resp = self
             .http
             .post(url.clone())
             .header(API_KEY_HEADER, &self.config.api_key)
             .json(body)
             .send()?;
-        let status = resp.status().as_u16();
-        let body = resp.bytes()?;
-        Ok((status, body))
+        Ok(RawResponse {
+            status: resp.status().as_u16(),
+            retry_after: core::retry_after(resp.headers()),
+            body: resp.bytes()?,
+        })
     }
 }

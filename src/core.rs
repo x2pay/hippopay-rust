@@ -3,12 +3,13 @@
 use std::fmt;
 use std::time::Duration;
 
+use reqwest::header::{HeaderMap, RETRY_AFTER};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use url::Url;
 
 use crate::error::{ApiError, Error, ErrorCode, Result};
-use crate::types::{Usage, VerifyResponse};
+use crate::types::{Usage, VerifyRequest, VerifyResponse};
 
 /// Header carrying the API key.
 pub const API_KEY_HEADER: &str = "x-api-key";
@@ -16,9 +17,13 @@ pub const API_KEY_HEADER: &str = "x-api-key";
 pub const ENV_BASE_URL: &str = "HIPPOPAY_BASE_URL";
 /// Environment variable read by `from_env` for the API key.
 pub const ENV_API_KEY: &str = "HIPPOPAY_API_KEY";
-/// Default whole-request timeout. The server gives the verification network
-/// 10 seconds, so this leaves headroom (the docs' Python example uses 15s).
-pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(15);
+/// Default whole-request timeout.
+///
+/// For a picture link the server can spend 5 seconds on the download, then
+/// read the QR code, then wait 10 seconds for the verification network. This
+/// leaves headroom on top, also for uploading a picture: giving up early could
+/// lose the result of a verification that used a credit.
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(crate) const VERIFY_PATH: &str = "api/v1/verify";
 pub(crate) const USAGE_PATH: &str = "api/v1/usage";
@@ -157,7 +162,7 @@ impl ClientBuilder {
         self
     }
 
-    /// Whole-request timeout (default [`DEFAULT_TIMEOUT`], 15 seconds).
+    /// Whole-request timeout (default [`DEFAULT_TIMEOUT`], 30 seconds).
     /// Ignored when a custom [`http_client`](Self::http_client) is supplied.
     pub fn timeout(mut self, timeout: Duration) -> Self {
         self.timeout = Some(timeout);
@@ -215,27 +220,47 @@ impl ClientBuilder {
     }
 }
 
-pub(crate) fn validate_qrcode(qrcode: &str) -> Result<()> {
-    if qrcode.trim().is_empty() {
-        return Err(Error::Config("qrcode must not be empty".into()));
+/// Rejects a request with nothing in it. Every other rule (sizes, formats, link
+/// restrictions) is left to the server.
+pub(crate) fn validate_verify(request: &VerifyRequest) -> Result<()> {
+    let (field, value) = match request {
+        VerifyRequest::Qrcode(s) => ("qrcode", s),
+        VerifyRequest::Image(s) => ("image", s),
+        VerifyRequest::ImageUrl(s) => ("image url", s),
+    };
+    if value.trim().is_empty() {
+        return Err(Error::Config(format!("{field} must not be empty")));
     }
     Ok(())
 }
 
+/// The parts of an HTTP response the parsers need.
+pub(crate) struct RawResponse {
+    pub status: u16,
+    pub retry_after: Option<Duration>,
+    pub body: bytes::Bytes,
+}
+
+/// Reads `Retry-After` in its seconds form, the one the API sends.
+pub(crate) fn retry_after(headers: &HeaderMap) -> Option<Duration> {
+    let value = headers.get(RETRY_AFTER)?.to_str().ok()?;
+    value.trim().parse().ok().map(Duration::from_secs)
+}
+
 /// Interprets a `/verify` response.
-pub(crate) fn parse_verify(status: u16, body: &[u8]) -> Result<VerifyResponse> {
-    let value = parse_envelope(status, body)?;
-    decode(status, value)
+pub(crate) fn parse_verify(resp: &RawResponse) -> Result<VerifyResponse> {
+    let value = parse_envelope(resp)?;
+    decode(resp.status, value)
 }
 
 /// Interprets a `/usage` response.
-pub(crate) fn parse_usage(status: u16, body: &[u8]) -> Result<Usage> {
-    let mut value = parse_envelope(status, body)?;
+pub(crate) fn parse_usage(resp: &RawResponse) -> Result<Usage> {
+    let mut value = parse_envelope(resp)?;
     let data = value
         .get_mut("data")
         .map(Value::take)
         .unwrap_or(Value::Null);
-    decode(status, data)
+    decode(resp.status, data)
 }
 
 fn decode<T: DeserializeOwned>(status: u16, value: Value) -> Result<T> {
@@ -245,23 +270,24 @@ fn decode<T: DeserializeOwned>(status: u16, value: Value) -> Result<T> {
 /// Parses the body and branches on its `status` field (not on the HTTP status,
 /// since `/verify` reports verification-network failures with HTTP 200).
 /// Returns the whole JSON body on `"success"`.
-fn parse_envelope(status: u16, body: &[u8]) -> Result<Value> {
+fn parse_envelope(resp: &RawResponse) -> Result<Value> {
+    let status = resp.status;
     let unexpected = || Error::UnexpectedResponse {
         status,
-        body: truncate(body),
+        body: truncate(&resp.body),
     };
-    let value: Value = serde_json::from_slice(body).map_err(|_| unexpected())?;
+    let value: Value = serde_json::from_slice(&resp.body).map_err(|_| unexpected())?;
     match value.get("status").and_then(Value::as_str) {
         Some(s) if s.eq_ignore_ascii_case("success") => Ok(value),
-        Some(s) if s.eq_ignore_ascii_case("error") => Err(api_error(status, &value).into()),
+        Some(s) if s.eq_ignore_ascii_case("error") => Err(api_error(resp, &value).into()),
         _ if value.get("code").is_some() && !(200..300).contains(&status) => {
-            Err(api_error(status, &value).into())
+            Err(api_error(resp, &value).into())
         }
         _ => Err(unexpected()),
     }
 }
 
-fn api_error(status: u16, value: &Value) -> ApiError {
+fn api_error(resp: &RawResponse, value: &Value) -> ApiError {
     let code = value.get("code").and_then(|c| match c {
         Value::Number(n) => n.as_i64(),
         Value::String(s) => s.trim().parse().ok(),
@@ -273,9 +299,10 @@ fn api_error(status: u16, value: &Value) -> ApiError {
         .unwrap_or_default()
         .to_owned();
     ApiError {
-        http_status: status,
+        http_status: resp.status,
         code: code.map(ErrorCode::from_i64),
         message,
+        retry_after: resp.retry_after,
     }
 }
 
@@ -341,19 +368,40 @@ mod tests {
         assert!(!format!("{b:?}").contains("secret-key"));
     }
 
+    fn resp(status: u16, body: &'static str) -> RawResponse {
+        RawResponse {
+            status,
+            retry_after: None,
+            body: bytes::Bytes::from_static(body.as_bytes()),
+        }
+    }
+
+    #[test]
+    fn retry_after_header() {
+        let get = |v: &'static str| {
+            let mut h = HeaderMap::new();
+            h.insert(RETRY_AFTER, v.parse().unwrap());
+            retry_after(&h)
+        };
+        assert_eq!(get("1"), Some(Duration::from_secs(1)));
+        assert_eq!(get("Wed, 21 Oct 2026 07:28:00 GMT"), None);
+        assert_eq!(get("-1"), None);
+        assert_eq!(retry_after(&HeaderMap::new()), None);
+    }
+
     #[test]
     fn envelope_non_json() {
-        let e = parse_verify(502, b"<html>bad gateway</html>").unwrap_err();
+        let e = parse_verify(&resp(502, "<html>bad gateway</html>")).unwrap_err();
         assert!(matches!(e, Error::UnexpectedResponse { status: 502, .. }));
         assert!(e.is_retryable());
     }
 
     #[test]
     fn envelope_error_without_code_on_200() {
-        let e = parse_verify(
+        let e = parse_verify(&resp(
             200,
-            br#"{"status":"error","message":"verification service timed out"}"#,
-        )
+            r#"{"status":"error","message":"verification service timed out"}"#,
+        ))
         .unwrap_err();
         let api = e.as_api().unwrap();
         assert!(api.is_verification_failure());
@@ -363,10 +411,10 @@ mod tests {
 
     #[test]
     fn envelope_string_code() {
-        let e = parse_usage(
+        let e = parse_usage(&resp(
             429,
-            br#"{"status":"error","code":"1035","message":"too many requests"}"#,
-        )
+            r#"{"status":"error","code":"1035","message":"too many requests"}"#,
+        ))
         .unwrap_err();
         assert_eq!(e.code(), Some(ErrorCode::RateLimited));
         assert!(e.is_retryable());
