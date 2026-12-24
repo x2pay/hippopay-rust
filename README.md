@@ -19,9 +19,9 @@ There are async (`hippopay::Client`) and blocking (`hippopay::blocking::Client`,
 
 ```toml
 [dependencies]
-hippopay = { git = "https://github.com/p2slip/hippopay-rust" }
+hippopay = { git = "https://github.com/x2pay/hippopay-rust" }
 # or, for the synchronous client:
-# hippopay = { git = "https://github.com/p2slip/hippopay-rust", features = ["blocking"] }
+# hippopay = { git = "https://github.com/x2pay/hippopay-rust", features = ["blocking"] }
 ```
 
 | Feature | Default | Description |
